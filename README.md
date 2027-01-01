@@ -200,10 +200,10 @@ The page ships with the project's own brand logo embedded directly in `sub.html`
 
 ### Custom Logo File
 
-The page first tries to load a custom logo from a path relative to the page:
+The page first tries to load a custom logo from this browser URL (a root-relative path, independent of the subscription link):
 
 ```text
-assets/logo.png
+/sub/assets/logo.png
 ```
 
 For the default install directory, put your file here:
@@ -222,32 +222,62 @@ sudo chmod 0644 /etc/x-ui/sub/assets/logo.png
 
 How it behaves:
 
-1. The page requests `assets/logo.png` from the browser URL one level above the subscription id. With the default link `https://<panel-host>/sub/<id>` (with or without a trailing `/`) this is always `https://<panel-host>/sub/assets/logo.png`. The server file `/etc/x-ui/sub/assets/logo.png` is a filesystem path and is only reachable in the browser through a web URL like that one.
+1. The page requests `/sub/assets/logo.png` from the same host and port as the subscription page, i.e. `https://<panel-host>/sub/assets/logo.png` — regardless of how many segments the subscription link has (for example `/sub/<id>` or `/sub/<name>/<id>`). The server file `/etc/x-ui/sub/assets/logo.png` is a filesystem path and is only reachable in the browser through a web URL like that one.
 2. If the image loads, it is shown in the logo slot.
 3. If the file is missing, is not an image, or cannot be reached, the page silently shows the built-in brand logo. If even that fails, the inline SVG shield is shown. The page never breaks because of a missing logo.
 
-**Important:** the panel's subscription route only serves the rendered `sub.html`; it does not serve other files from the template folder. If `assets/logo.png` is not reachable through your panel or proxy, the page will simply keep showing the built-in logo. To make the custom file reachable, expose it with your reverse proxy, for example in nginx (inside the `server` block that proxies the panel):
+**Important:** the panel's subscription service only serves the rendered `sub.html`; it does not serve other files from the template folder. If `/sub/assets/logo.png` is not reachable through your proxy, the page will simply keep showing the built-in logo. To make the custom file reachable, expose it with nginx in front of the subscription service:
 
 ```nginx
-location /sub/assets/ {
-    alias /etc/x-ui/sub/assets/;
-    add_header Cache-Control "public, max-age=86400";
+# The subscription service must be moved to another local port (for example 2097)
+# in the panel settings, because nginx now listens on the public subscription port.
+server {
+    listen 2096 ssl;
+    server_name <panel-host>;
+
+    ssl_certificate     /path/to/fullchain.pem;
+    ssl_certificate_key /path/to/privkey.pem;
+
+    location ^~ /sub/assets/ {
+        alias /etc/x-ui/sub/assets/;
+        autoindex off;
+        try_files $uri =404;
+        types { image/png png; image/webp webp; image/jpeg jpg jpeg; image/gif gif; image/svg+xml svg; }
+        add_header Cache-Control "public, max-age=3600";
+    }
+
+    location / {
+        proxy_pass https://127.0.0.1:2097;   # or http://127.0.0.1:2097, whichever the sub service speaks
+        proxy_ssl_verify off;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+    }
 }
 ```
 
-If your panel runs behind a path prefix or you use a different subscription path (not `/sub/`), adjust the location to match. Whether the panel's own route can serve the file depends on your panel version; the relative-path check and fallback work either way.
+If you use a different subscription path (not `/sub/`), adjust the location to match. The logo check and fallback work either way.
 
 **Supported formats:** any image format the browser displays in an `<img>` element—PNG, SVG, WebP, JPEG, GIF. A PNG or SVG with a transparent background looks best.
 
-**Recommended size:** the logo slot is a 56×56 CSS-pixel circle (48×48 on small screens) and the image is scaled with `object-fit: contain` inside a 50% border-radius mask. A square image of 128×128 or 256×256 pixels is ideal; the built-in logo is a 191×191 WebP.
+**Recommended size:** the logo slot is a 56×56 CSS-pixel circle (48×48 on small screens) and the image is scaled with `object-fit: contain` inside a 50% border-radius mask. A square image of 128×128 or 256×256 pixels is ideal; the built-in logo is a 191×191 WebP. Resize large files, for example with ImageMagick:
+
+```bash
+magick /path/to/my-logo.png -resize 256x256 -strip /etc/x-ui/sub/assets/logo.png
+```
+
+or to WebP (change `CUSTOM_LOGO_SRC` to `/sub/assets/logo.webp`):
+
+```bash
+cwebp -q 85 -resize 256 256 /path/to/my-logo.png -o /etc/x-ui/sub/assets/logo.webp
+```
 
 **Using a different path:** open `sub.html`, find this line near the top of the script, and change the value:
 
 ```js
-var CUSTOM_LOGO_SRC = "assets/logo.png";
+var CUSTOM_LOGO_SRC = "/sub/assets/logo.png";
 ```
 
-Set it to another same-origin path (for example `/sub-assets/logo.png` if your proxy serves it there), or to `""` to always use the built-in brand logo.
+Set it to another same-origin path (root-relative like `/sub-assets/logo.png`, or relative to the folder above the subscription id like `assets/logo.png`), or to `""` to always use the built-in brand logo.
 
 ### Replacing The Built-In Logo
 
@@ -358,7 +388,7 @@ The template file was opened directly (for example in a browser or as a static f
 
 ### The custom logo is not shown (the default brand logo appears instead)
 
-The file `/etc/x-ui/sub/assets/logo.png` is a filesystem path, not a URL. The browser requests it at `https://<panel-host>/sub/assets/logo.png` (the folder above the subscription id, default subscription path `/sub/`). The panel itself does not serve files from the template folder, so this URL returns 404 and the page silently keeps the built-in logo. Check it on the server:
+The file `/etc/x-ui/sub/assets/logo.png` is a filesystem path, not a URL. The browser requests it at `https://<panel-host>/sub/assets/logo.png` (same host and port as the subscription page, path `/sub/assets/logo.png`). The panel's subscription service does not serve files from the template folder, so without a reverse-proxy rule this URL returns 404 and the page silently keeps the built-in logo. Check it on the server:
 
 ```bash
 ls -l /etc/x-ui/sub/assets/logo.png
@@ -376,7 +406,7 @@ sudo chmod 0644 /etc/x-ui/sub/assets/logo.png
 ```
 
 - The file name is case-sensitive on Linux: `logo.png` works, `Logo.png` or `logo.PNG` does not.
-- If your subscription path is not `/sub/` (panel setting "Subscription URI path"), adjust the proxy rule; the page derives the URL from the address it is opened at, so `https://<panel-host>/<sub-path>/assets/logo.png` is requested.
+- If you serve the logo under a different path, also change `CUSTOM_LOGO_SRC` in `sub.html` to that path; the default `/sub/assets/logo.png` is root-relative and works for any subscription link shape (including `/sub/<name>/<id>`).
 - If the panel or a CDN sits in front and caches the 404, purge the cache or reload with a hard refresh (Ctrl+F5).
 
 ### Copy buttons do not work

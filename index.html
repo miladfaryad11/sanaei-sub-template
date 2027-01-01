@@ -825,14 +825,17 @@
         window.clearTimeout(toastTimer);
         toastTimer = window.setTimeout(function () { node.classList.remove("show"); }, 2300);
       }
-      // Optional custom logo. CUSTOM_LOGO_SRC is a browser path relative to the
-      // folder that contains the subscription id, NOT a server filesystem path:
-      // with the default subscription URL https://<panel>/sub/<id> the file
-      // /etc/x-ui/sub/assets/logo.png is requested as https://<panel>/sub/assets/logo.png.
-      // If the file is missing or cannot be loaded, the built-in brand logo
-      // (the data URI already in the <img> below) is shown instead; if even that
-      // fails, the inline SVG shield is used. Set to "" to always use the built-in logo.
-      var CUSTOM_LOGO_SRC = "assets/logo.png";
+      // Optional custom logo. CUSTOM_LOGO_SRC is a browser URL, NOT a server
+      // filesystem path: the file /etc/x-ui/sub/assets/logo.png is requested as
+      // https://<panel>/sub/assets/logo.png (a root-relative path, so it does not
+      // depend on how many path segments the subscription id has, e.g. /sub/<id>
+      // or /sub/<name>/<id>). The 3x-ui sub service does not serve this folder
+      // itself; a reverse proxy in front of it must map /sub/assets/ to
+      // /etc/x-ui/sub/assets/ (see README). If the file is missing or cannot be
+      // loaded, the built-in brand logo (the data URI already in the <img> below)
+      // is shown instead; if even that fails, the inline SVG shield is used.
+      // Set to "" to always use the built-in logo.
+      var CUSTOM_LOGO_SRC = "/sub/assets/logo.png";
       // Resolve CUSTOM_LOGO_SRC against the directory above the subscription id,
       // so ".../sub/<id>" and ".../sub/<id>/" both request ".../sub/assets/logo.png".
       // Root-relative paths ("/x/logo.png") and full URLs are used as they are.
