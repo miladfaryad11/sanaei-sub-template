@@ -26,7 +26,7 @@ The panel renders the template with Go `html/template` and fills in the subscrip
 - Configurations grouped by protocol, with search, protocol filter, copy, QR, and copy-all
 - Live status refresh every 10 seconds via `?format=info` (when the panel supports it)
 - Announcement banner and custom page title from the panel settings
-- Built-in brand logo; an optional custom logo can be placed next to the template
+- Custom logo from `/sub/assets/logo.png` when available; otherwise an inline SVG shield icon (no embedded or external logo image)
 - QR codes are generated locally in the browser
 
 ## Screenshots
@@ -196,7 +196,7 @@ To change the domain your subscribers use, change it in the panel (host settings
 
 ### Default Logo
 
-The page ships with the project's own brand logo embedded directly in `sub.html` (a WebP image stored as a data URI inside `<img id="brandLogo">`). No image file is needed and nothing is fetched from the internet for the logo.
+The page has no embedded or external logo image. If the custom logo file is available it is shown; otherwise the logo slot shows an inline SVG shield icon (a check mark inside a shield) colored with the theme accent, so it matches both light and dark themes. Nothing is fetched from the internet for the logo and the page adds no extra bytes for a default image.
 
 ### Custom Logo File
 
@@ -224,9 +224,9 @@ How it behaves:
 
 1. The page requests `/sub/assets/logo.png` from the same host and port as the subscription page, i.e. `https://<panel-host>/sub/assets/logo.png` — regardless of how many segments the subscription link has (for example `/sub/<id>` or `/sub/<name>/<id>`). The server file `/etc/x-ui/sub/assets/logo.png` is a filesystem path and is only reachable in the browser through a web URL like that one.
 2. If the image loads, it is shown in the logo slot.
-3. If the file is missing, is not an image, or cannot be reached, the page silently shows the built-in brand logo. If even that fails, the inline SVG shield is shown. The page never breaks because of a missing logo.
+3. If the file is missing, is not an image, or cannot be reached, the page silently shows the inline SVG shield icon instead. The page never breaks and never shows a broken image or an empty logo slot because of a missing logo.
 
-**Important:** the panel's subscription service only serves the rendered `sub.html`; it does not serve other files from the template folder. If `/sub/assets/logo.png` is not reachable through your proxy, the page will simply keep showing the built-in logo. To make the custom file reachable, expose it with nginx in front of the subscription service:
+**Important:** the panel's subscription service only serves the rendered `sub.html`; it does not serve other files from the template folder. If `/sub/assets/logo.png` is not reachable through your proxy, the page will simply keep showing the inline SVG shield. To make the custom file reachable, expose it with nginx in front of the subscription service:
 
 ```nginx
 # The subscription service must be moved to another local port (for example 2097)
@@ -259,7 +259,7 @@ If you use a different subscription path (not `/sub/`), adjust the location to m
 
 **Supported formats:** any image format the browser displays in an `<img>` element—PNG, SVG, WebP, JPEG, GIF. A PNG or SVG with a transparent background looks best.
 
-**Recommended size:** the logo slot is a 56×56 CSS-pixel circle (48×48 on small screens) and the image is scaled with `object-fit: contain` inside a 50% border-radius mask. A square image of 128×128 or 256×256 pixels is ideal; the built-in logo is a 191×191 WebP. Resize large files, for example with ImageMagick:
+**Recommended size:** the logo slot is a 56×56 CSS-pixel circle (48×48 on small screens) and the image is scaled with `object-fit: contain` inside a 50% border-radius mask. A square image of 128×128 or 256×256 pixels is ideal; the fallback shield is a 24×24 SVG drawn in the theme accent color. Resize large files, for example with ImageMagick:
 
 ```bash
 magick /path/to/my-logo.png -resize 256x256 -strip /etc/x-ui/sub/assets/logo.png
@@ -277,11 +277,11 @@ cwebp -q 85 -resize 256 256 /path/to/my-logo.png -o /etc/x-ui/sub/assets/logo.we
 var CUSTOM_LOGO_SRC = "/sub/assets/logo.png";
 ```
 
-Set it to another same-origin path (root-relative like `/sub-assets/logo.png`, or relative to the folder above the subscription id like `assets/logo.png`), or to `""` to always use the built-in brand logo.
+Set it to another same-origin path (root-relative like `/sub-assets/logo.png`, or relative to the folder above the subscription id like `assets/logo.png`), or to `""` to always use the inline SVG shield.
 
-### Replacing The Built-In Logo
+### Changing The Fallback Shield
 
-If you prefer not to host a separate file at all, replace the embedded image instead. In `sub.html`, the `<img id="brandLogo">` element holds a `src="data:image/...;base64,..."` value. Convert your logo to a data URI and replace that value; the new logo is then always available with no server configuration. Keep the image small (a few tens of KB) because the whole data URI is stored inside `sub.html`.
+If you prefer not to host a separate file at all, edit the inline SVG instead. In `sub.html`, the `<svg id="brandFallback">` element holds the fallback icon (a shield with a check mark). Replace its `<path>` elements with the paths of any other 24×24 SVG icon; it uses `currentColor`, so it automatically follows the light and dark theme accent color. No server configuration is needed.
 
 ## Telegram Channel, Admin ID And Support Link
 
