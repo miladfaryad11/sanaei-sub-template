@@ -89,15 +89,18 @@ if [[ "$(id -u)" -ne 0 ]]; then
     if [[ "$URL_FROM_OPTION" -eq 0 && -n "${TEMPLATE_URL:-}" ]]; then URL_ARGS=(--url "$URL"); fi
     exec sudo bash "$SCRIPT_PATH" ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"} ${URL_ARGS[@]+"${URL_ARGS[@]}"}
   fi
-  die "root access is required, and this script was piped into bash so it cannot re-run itself with sudo. Re-run it as root instead, for example: curl -fsSL <installer-url> | sudo bash -s"
+  die "root access is required. This script was started from a pipe or process substitution (bash <(curl ...) or curl ... | bash), so it cannot re-run itself with sudo. Run it as root instead, for example: curl -fsSL <installer-url> | sudo bash -s   or save it first: curl -fsSL <installer-url> -o install.sh && sudo bash install.sh"
 fi
 
 download() {
   local source_url="$1"
   local output_file="$2"
   if command -v curl >/dev/null 2>&1; then
+    # curl treats every argument after "--" as a URL, so all options (including
+    # -o) must come before it and the URL must be the last argument.
     curl --fail --silent --show-error --location --retry 3 --connect-timeout 15 --max-time 120 \
-      --proto '=http,https' --proto-redir '=http,https' -- "$source_url" -o "$output_file"
+      --proto '=http,https' --proto-redir '=http,https' \
+      -o "$output_file" -- "$source_url"
   elif command -v wget >/dev/null 2>&1; then
     wget --quiet --tries=3 --timeout=30 --max-redirect=5 --output-document="$output_file" -- "$source_url"
   else
