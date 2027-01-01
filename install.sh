@@ -127,6 +127,9 @@ grep -qi '</html>' "$TEMP_FILE" || die "The downloaded file is not a complete HT
 grep -qF "$TEMPLATE_MARKER" "$TEMP_FILE" || die "The downloaded file does not look like a subscription template (missing $TEMPLATE_MARKER)."
 
 mkdir -p -- "$DEST_DIR" || die "Could not create directory: $DEST_DIR"
+# Optional custom logo folder; the template requests assets/logo.png from the browser.
+# Never overwritten or removed by this installer.
+mkdir -p -- "$DEST_DIR/assets" || die "Could not create directory: $DEST_DIR/assets"
 DEST_FILE="$DEST_DIR/sub.html"
 if [[ -f "$DEST_FILE" ]]; then
   BACKUP_BASE="$DEST_FILE.bak.$(date +%Y%m%d-%H%M%S)"

@@ -128,7 +128,7 @@ From Windows, run the same command in WSL or in an SSH terminal connected to the
 
 1. Downloads the latest `sub.html` from the repository's `main` branch.
 2. Validates the download: not empty, at most 5 MB, contains the HTML document and the template data block (`id="server-subUrl"`).
-3. Creates the destination directory (default `/etc/x-ui/sub`).
+3. Creates the destination directory (default `/etc/x-ui/sub`) and an empty `assets` subfolder for an optional custom logo. Existing files in `assets/` are never overwritten or removed.
 4. If a previous `sub.html` exists, copies it to `sub.html.bak.YYYYMMDD-HHMMSS` in the same directory (a numeric suffix is added if a backup with the same timestamp already exists).
 5. Writes the new file inside the destination directory and moves it into place with an atomic rename, with mode `0644`.
 
@@ -222,7 +222,7 @@ sudo chmod 0644 /etc/x-ui/sub/assets/logo.png
 
 How it behaves:
 
-1. The page requests `assets/logo.png` relative to the subscription page URL. With the default subscription path this is `https://<panel-host>/sub/assets/logo.png`.
+1. The page requests `assets/logo.png` from the browser URL one level above the subscription id. With the default link `https://<panel-host>/sub/<id>` (with or without a trailing `/`) this is always `https://<panel-host>/sub/assets/logo.png`. The server file `/etc/x-ui/sub/assets/logo.png` is a filesystem path and is only reachable in the browser through a web URL like that one.
 2. If the image loads, it is shown in the logo slot.
 3. If the file is missing, is not an image, or cannot be reached, the page silently shows the built-in brand logo. If even that fails, the inline SVG shield is shown. The page never breaks because of a missing logo.
 
@@ -355,6 +355,29 @@ grep -c 'id="server-subUrl"' /tmp/sub.html
 ### The page shows literal `{{ .subUrl }}` or `{{ .used }}`
 
 The template file was opened directly (for example in a browser or as a static file) instead of being served by the panel, or the panel version does not provide that variable. Open the subscription link from the panel; the panel fills the values in. Unknown or missing values are ignored by the page.
+
+### The custom logo is not shown (the default brand logo appears instead)
+
+The file `/etc/x-ui/sub/assets/logo.png` is a filesystem path, not a URL. The browser requests it at `https://<panel-host>/sub/assets/logo.png` (the folder above the subscription id, default subscription path `/sub/`). The panel itself does not serve files from the template folder, so this URL returns 404 and the page silently keeps the built-in logo. Check it on the server:
+
+```bash
+ls -l /etc/x-ui/sub/assets/logo.png
+file /etc/x-ui/sub/assets/logo.png
+stat -c '%a %U:%G %n' /etc/x-ui /etc/x-ui/sub /etc/x-ui/sub/assets /etc/x-ui/sub/assets/logo.png
+curl -sS -o /dev/null -D - https://<panel-host>/sub/assets/logo.png | head -15
+```
+
+- `curl` must return `200` with `Content-Type: image/png` (or `image/svg+xml`, `image/webp`, `image/jpeg`). `404` means the URL is not routed to the folder: add the reverse-proxy rule from "Changing The Logo" (nginx `location /sub/assets/`), or change `CUSTOM_LOGO_SRC` in `sub.html` to a path your server does serve.
+- Permissions: the file must be world-readable (`0644`) and the directories traversable (`0755`):
+
+```bash
+sudo chmod 0755 /etc/x-ui/sub /etc/x-ui/sub/assets
+sudo chmod 0644 /etc/x-ui/sub/assets/logo.png
+```
+
+- The file name is case-sensitive on Linux: `logo.png` works, `Logo.png` or `logo.PNG` does not.
+- If your subscription path is not `/sub/` (panel setting "Subscription URI path"), adjust the proxy rule; the page derives the URL from the address it is opened at, so `https://<panel-host>/<sub-path>/assets/logo.png` is requested.
+- If the panel or a CDN sits in front and caches the 404, purge the cache or reload with a hard refresh (Ctrl+F5).
 
 ### Copy buttons do not work
 

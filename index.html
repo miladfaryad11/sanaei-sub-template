@@ -825,12 +825,23 @@
         window.clearTimeout(toastTimer);
         toastTimer = window.setTimeout(function () { node.classList.remove("show"); }, 2300);
       }
-      // Optional custom logo, resolved relative to this page. Put your file at
-      // <template folder>/assets/logo.png (for example /etc/x-ui/sub/assets/logo.png).
+      // Optional custom logo. CUSTOM_LOGO_SRC is a browser path relative to the
+      // folder that contains the subscription id, NOT a server filesystem path:
+      // with the default subscription URL https://<panel>/sub/<id> the file
+      // /etc/x-ui/sub/assets/logo.png is requested as https://<panel>/sub/assets/logo.png.
       // If the file is missing or cannot be loaded, the built-in brand logo
       // (the data URI already in the <img> below) is shown instead; if even that
       // fails, the inline SVG shield is used. Set to "" to always use the built-in logo.
       var CUSTOM_LOGO_SRC = "assets/logo.png";
+      // Resolve CUSTOM_LOGO_SRC against the directory above the subscription id,
+      // so ".../sub/<id>" and ".../sub/<id>/" both request ".../sub/assets/logo.png".
+      // Root-relative paths ("/x/logo.png") and full URLs are used as they are.
+      function resolveCustomLogoSrc(src) {
+        if (!src) { return ""; }
+        if (src.charAt(0) === "/" || /^[a-z][a-z0-9+.-]*:/i.test(src)) { return src; }
+        var path = String(window.location.pathname || "/").replace(/\/+$/, "");
+        return path.slice(0, path.lastIndexOf("/") + 1) + src;
+      }
       function wireBrandLogo() {
         var logo = $("brandLogo"), fallback = $("brandFallback");
         if (!logo || !fallback) { return; }
@@ -852,7 +863,7 @@
           return;
         }
         usingDefault = false;
-        logo.src = CUSTOM_LOGO_SRC;
+        logo.src = resolveCustomLogoSrc(CUSTOM_LOGO_SRC);
       }
       function renderStatus() {
         var badge = $("statusBadge");
