@@ -123,6 +123,7 @@
     }
     .brand-logo { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
     .brand-mark svg { position: relative; z-index: 1; width: 31px; height: 31px; color: var(--accent); }
+    .brand-letter { position: relative; z-index: 1; display: grid; width: 31px; height: 31px; place-items: center; color: var(--accent); font-size: 26px; font-weight: 800; line-height: 1; text-transform: uppercase; }
     .brand-copy { min-width: 0; }
     .brand-kicker { margin: 0 0 1px; color: var(--faint); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
     .brand-title { max-width: 48vw; margin: 0; overflow: hidden; color: var(--text); font-size: clamp(1rem, 2.8vw, 1.28rem); font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
@@ -350,6 +351,7 @@
       .brand-title { max-width: 41vw; }
       .brand-mark { width: 48px; height: 48px; border-radius: 50%; }
       .brand-mark svg { width: 25px; height: 25px; }
+      .brand-letter { width: 25px; height: 25px; font-size: 21px; }
       .tool-button { padding: 0 10px; }
       .status-subline { gap: 7px; }
       .metric-grid { gap: 6px; }
@@ -375,6 +377,7 @@
         <span class="brand-mark" aria-hidden="true">
           <img class="brand-logo" id="brandLogo" alt="" referrerpolicy="no-referrer" hidden>
           <svg id="brandFallback" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19 6v5c0 4.6-2.8 8.2-7 10-4.2-1.8-7-5.4-7-10V6l7-3Z"/><path d="m8.8 12 2.1 2.1 4.5-4.6"/></svg>
+          <span class="brand-letter" id="brandLetter" hidden></span>
         </span>
         <div class="brand-copy">
           <p class="brand-kicker" data-i18n="brandKicker">اشتراک پریمیوم</p>
@@ -806,6 +809,7 @@
         document.querySelectorAll("[data-i18n-aria]").forEach(function (node) { node.setAttribute("aria-label", translate(node.getAttribute("data-i18n-aria"))); });
         var title = server.title || translate("fallbackTitle");
         setText($("brandTitle"), title);
+        brandLogoState.updateLetter();
         var identity = titleIdentity();
         document.title = translate("pageTitle") + (identity ? " | " + identity : "");
         renderStatus();
@@ -826,18 +830,25 @@
         toastTimer = window.setTimeout(function () { node.classList.remove("show"); }, 2300);
       }
       // Optional custom logo. CUSTOM_LOGO_SRC is a browser URL, NOT a server
-      // filesystem path: the file /etc/x-ui/sub/assets/logo.png is requested as
-      // https://<panel>/sub/assets/logo.png (a root-relative path, so it does not
-      // depend on how many path segments the subscription id has, e.g. /sub/<id>
-      // or /sub/<name>/<id>). The 3x-ui sub service does not serve this folder
-      // itself; a reverse proxy in front of it must map /sub/assets/ to
-      // /etc/x-ui/sub/assets/ (see README).
-      // There is no built-in logo image: the <img> has no src until a custom file
-      // loads. When the file is missing or cannot be loaded, the inline SVG shield
-      // (#brandFallback) is shown, so the logo slot is never broken or empty.
-      // Set to "" to always use the inline shield.
+      // filesystem path: the file /etc/x-ui/sub/assets/logo.png can only be shown
+      // if some web server maps a URL to it (the 3x-ui sub service does not serve
+      // that folder itself). There is no built-in logo image: the <img> has no
+      // src until a candidate URL loads.
+      // Browser URLs are tried once each, in order, until one loads:
+      //   1. CUSTOM_LOGO_SRC (root-relative, independent of the link shape, or
+      //      relative to the folder above the subscription id, or a full URL)
+      //   2. "assets/logo.png" relative to the folder above the subscription id
+      //      (e.g. /sub/<name>/assets/logo.png for a link /sub/<name>/<id>)
+      //   3. "/assets/logo.png" at the origin root
+      // If none loads (for example every URL answers 404), the inline SVG shield
+      // (#brandFallback) is shown; if the browser cannot render inline SVG, the
+      // first letter of the subscription title (#brandLetter) is shown instead.
+      // The img is hidden and has its src removed on failure, so a broken-image
+      // icon or an empty logo slot is never displayed. Set CUSTOM_LOGO_SRC to ""
+      // to disable all custom-logo requests and always use the fallback.
       var CUSTOM_LOGO_SRC = "/sub/assets/logo.png";
-      // Resolve CUSTOM_LOGO_SRC against the directory above the subscription id,
+      var CUSTOM_LOGO_CANDIDATES = ["assets/logo.png", "/assets/logo.png"];
+      // Resolve a logo candidate against the directory above the subscription id,
       // so ".../sub/<id>" and ".../sub/<id>/" both request ".../sub/assets/logo.png".
       // Root-relative paths ("/x/logo.png") and full URLs are used as they are.
       function resolveCustomLogoSrc(src) {
@@ -846,19 +857,45 @@
         var path = String(window.location.pathname || "/").replace(/\/+$/, "");
         return path.slice(0, path.lastIndexOf("/") + 1) + src;
       }
+      var brandLogoState = { updateLetter: function () {} };
       function wireBrandLogo() {
-        var logo = $("brandLogo"), fallback = $("brandFallback");
-        if (!logo || !fallback) { return; }
+        var logo = $("brandLogo"), shield = $("brandFallback"), letter = $("brandLetter");
+        if (!logo || !shield) { return; }
+        // Feature-detect inline SVG: used to choose the last-resort fallback.
+        var svgSupported = !!(document.createElementNS && document.createElementNS("http://www.w3.org/2000/svg", "svg").createSVGRect);
         // SVG elements have no `hidden` IDL property, so toggle the attribute
         // (the stylesheet hides [hidden] with display:none !important).
-        function setHidden(node, hidden) { if (hidden) { node.setAttribute("hidden", ""); } else { node.removeAttribute("hidden"); } }
-        function showLogo() { setHidden(logo, false); setHidden(fallback, true); }
-        function showShield() { setHidden(logo, true); setHidden(fallback, false); logo.removeAttribute("src"); }
-        logo.addEventListener("load", function () { if (logo.naturalWidth) { showLogo(); } else { showShield(); } });
-        logo.addEventListener("error", showShield);
-        var src = resolveCustomLogoSrc(CUSTOM_LOGO_SRC);
-        if (!src) { showShield(); return; }
-        logo.src = src;
+        function setHidden(node, hidden) { if (!node) { return; } if (hidden) { node.setAttribute("hidden", ""); } else { node.removeAttribute("hidden"); } }
+        function firstLetter() {
+          var title = String(server.title || "").trim() || String(translate("fallbackTitle") || "").trim();
+          var chars = Array.from ? Array.from(title) : title.split("");
+          return chars.length ? chars[0].toUpperCase() : "•";
+        }
+        function updateLetter() { if (letter) { letter.textContent = firstLetter(); } }
+        brandLogoState.updateLetter = updateLetter;
+        function showLogo() { setHidden(logo, false); setHidden(shield, true); setHidden(letter, true); }
+        function showFallback() {
+          setHidden(logo, true); logo.removeAttribute("src");
+          if (svgSupported) { setHidden(shield, false); setHidden(letter, true); }
+          else { updateLetter(); setHidden(shield, true); setHidden(letter, false); }
+        }
+        if (!CUSTOM_LOGO_SRC) { showFallback(); return; }
+        // Build the de-duplicated candidate queue; each URL is requested at most once.
+        var candidates = [], seen = {};
+        [CUSTOM_LOGO_SRC].concat(CUSTOM_LOGO_CANDIDATES).forEach(function (raw) {
+          var src = resolveCustomLogoSrc(raw);
+          if (src && !seen[src]) { seen[src] = true; candidates.push(src); }
+        });
+        var next = 0;
+        function tryNext() {
+          if (next >= candidates.length) { showFallback(); return; }
+          logo.src = candidates[next];
+          next += 1;
+        }
+        logo.addEventListener("load", function () { if (logo.naturalWidth > 0) { showLogo(); } else { tryNext(); } });
+        logo.addEventListener("error", tryNext);
+        updateLetter();
+        tryNext();
       }
       function renderStatus() {
         var badge = $("statusBadge");
